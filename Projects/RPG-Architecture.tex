@@ -1,0 +1,106 @@
+% Сборка: xelatex RPG-Architecture.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{DejaVu Serif}
+\setmonofont[Scale=0.88]{DejaVu Sans Mono}
+\pagestyle{plain}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\raggedright
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\groupname}[1]{\par\medskip\textbf{\large #1}\par}
+\newcommand{\class}[1]{\par\smallskip\textbf{\code{#1}}\par}
+\newcommand{\method}[2]{\par\hangindent=1em\code{#1}\enspace #2\par}
+
+\begin{document}
+{\LARGE\bfseries Архитектура РПГ-магазина\par}
+\smallskip
+Консольная игра на C\#. Все классы находятся в \code{Program.cs}.
+
+\groupname{Персонажи}
+
+\class{abstract Character}
+Хранит \code{Name}, \code{Health}, \code{MaxHealth}, \code{Strength}, \code{Agility},
+\code{Damage}, \code{Defense}, \code{MaxDefense}.
+\method{bool IsAlive()}{Проверяет, осталось ли здоровье.}
+\method{void TakeDamage(int)}{Списывает урон сначала с защиты, затем со здоровья.}
+\method{void RestoreDefense()}{Восстанавливает защиту до максимума.}
+
+\class{Player : Character}
+Хранит \code{Money}, \code{Level}, \code{Inventory}, \code{EquippedWeapon}, \code{EquippedArmor}.
+В начале игры у персонажа 100 здоровья, 5 силы, 5 ловкости, 10 урона без оружия
+и 25 монет. В песочнице стартовую сумму задаёт сам игрок.
+\method{void GainLevel()}{Прибавляет один уровень.}
+\method{bool EquipWeapon(Weapon), bool EquipArmor(Armor)}{Надевают вещь из инвентаря. Прежняя вещь из того же слота возвращается в инвентарь.}
+\method{void UnequipWeapon(), void UnequipArmor(Armor)}{Снимают экипировку.}
+\method{bool UsePotion(Potion)}{Восстанавливает здоровье и расходует зелье. При полном здоровье зелье остаётся в инвентаре.}
+\method{private void UpdateStats()}{Пересчитывает характеристики по экипировке.}
+
+\class{Enemy : Character}
+Добавляет описание (\code{Description}), награду (\code{Reward}) и шанс появления в процентах (\code{Chance}).
+
+\groupname{Предметы}
+
+\class{abstract Item}
+Хранит \code{Name}, \code{Description}, \code{Price}, \code{Category}.
+\method{int GetSellPrice()}{Возвращает четверть цены с округлением вниз.}
+\method{abstract string GetStats()}{Возвращает строку характеристик.}
+
+\class{Weapon : Item}
+Хранит \code{Damage}, \code{Strength}, \code{Defense}, \code{Agility} и \code{ShotsPerBattle}.
+Обычное оружие прибавляет урон к базовому, огнестрельное задаёт итоговый урон.
+После исчерпания выстрелов игрок бьёт без оружия.
+
+\class{Armor : Item}
+Хранит \code{Defense}, \code{Agility}, \code{Strength}. Категория определяет слот.
+
+\class{Potion : Item}
+Хранит \code{Healing}. Зелье лечит на 10 и стоит 5 монет.
+
+\smallskip
+\code{Weapon}, \code{Armor} и \code{Potion} переопределяют \code{GetStats()}.
+
+\newpage
+\groupname{Магазин, бой и меню}
+
+\class{Shop}
+Хранит список доступных товаров.
+\method{List<Item> GetItems(ItemCategory)}{Возвращает товары выбранной категории.}
+\method{bool BuyItem(Player, Item)}{Проверяет цену и наличие. Оружие и броня уходят из продажи, при покупке зелья создаётся новый экземпляр.}
+\method{bool SellItem(Player, Item)}{Удаляет вещь из инвентаря и начисляет монеты. Ассортимент при этом не пополняется.}
+
+\class{Battle}
+Хранит список врагов, сложность, генератор случайных чисел и \code{ShotsLeft}.
+\method{Enemy StartBattle()}{Выбирает врага по вероятности, восстанавливает защиту игрока и выставляет число выстрелов на бой.}
+\method{int Attack(Character, Character)}{Проверяет силу и наносит урон. Промах возвращает 0.}
+\method{bool TryEscape(Enemy)}{Сравнивает ловкость игрока с ловкостью врага.}
+\method{private bool Check(int, int, bool)}{Проверка проходит, если характеристика с модификатором не меньше значения противника.}
+
+\class{Program}
+Хранит игрока, магазин, бой и выбранную сложность.
+\method{Main(), MainMenu()}{Запускают игру и открывают главное меню.}
+\method{ShopMenu, CategoryMenu, BuyMenu, SellMenu}{Показывают категории, ассортимент, покупку и продажу.}
+\method{PlayerMenu(), InventoryMenu(), EquipmentMenu()}{Показывают характеристики, инвентарь и снаряжение.}
+\method{BattleMenu()}{Ведёт бой. За победу начисляет монеты и вызывает \code{GainLevel()}.}
+\method{Choose}{Обрабатывает стрелки, Enter и Esc.}
+\method{FindPotion, ItemDetails, ItemRows, PriceRows}{Выбирают зелье и готовят строки для меню.}
+
+\class{static Catalog}
+\method{static List<Item> CreateItems()}{Создаёт ассортимент магазина.}
+\method{static List<Enemy> CreateEnemies()}{Создаёт 10 врагов и задаёт их шансы появления.}
+
+\groupname{Перечисления}
+
+\code{Difficulty}: \code{Sandbox}, \code{Easy}, \code{Normal}, \code{Hard}.\\
+\code{ItemCategory}: \code{Knives}, \code{Swords}, \code{Staffs}, \code{Firearms},
+\code{Helmets}, \code{Chestplates}, \code{Pants}, \code{Gloves}, \code{Boots}, \code{Potions}.
+
+\groupname{Уровни}
+
+Счётчик в меню персонажа начинается с 0. Победа над врагом даёт один уровень.
+Уровень 10 завершает игру победой, гибель персонажа~--- поражением.
+В песочнице боёв и счётчика уровней нет.
+
+\end{document}
